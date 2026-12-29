@@ -4,7 +4,8 @@
 # Group Members:
 # Paul Deo Carpenteros
 # Jesse David Francisco
-
+#
+# Original Project 1 game rules with RIPES LED display
 # Add LED Matrix 0 and set its width and height to 8.
 # Head = yellow, body = green, food = red, empty = off.
 
@@ -47,7 +48,8 @@ start_from_state_line_3: .string "Input Initial Snake Head Direction: "
 start_from_state_line_4: .string "Input Food Location (row, column): "
 invalid_input: .string "Invalid input, select [1] or [2] only!\n\n"
 invalid_state: .string "Invalid starting state. Please try again.\n"
-invalid_move: .string "Invalid move. Enter W, A, S, D, or X.\n"
+invalid_move: .string "Invalid move, select 'W/w' to go up, 'A/a' to go left, 'S/s' to go down, 'D/d' to go right only, or 'X/x' to exit the game.\n"
+invalid_reversing: .string "Invalid reversing. Select another move.\n"
 enter_move: .string "Enter a move: "
 print_snake_length: .string "Snake's length: "
 print_score: .string "Score: "
@@ -69,8 +71,6 @@ main:
     ecall
 
     jal get_input
-
-    bnez a2, handle_invalid_input
 
     li t0, 49
     beq a0, t0, first
@@ -125,7 +125,6 @@ second:
 
     jal get_input
 
-    bnez a2, handle_invalid_state
     addi t0, a0, -48
     li t1, 3
     blt t0, t1, handle_invalid_state
@@ -171,8 +170,6 @@ second:
     ecall
 
     jal get_input
-    bnez a2, handle_invalid_state
-    andi a0, a0, 223
 
     li t0, 85
     beq a0, t0, initial_up
@@ -180,9 +177,7 @@ second:
     beq a0, t0, initial_right
     li t0, 68
     beq a0, t0, initial_down
-    li t0, 76
-    beq a0, t0, initial_left
-    j handle_invalid_state
+    j initial_left
 
     initial_up:
         li t1, 0
@@ -232,7 +227,7 @@ second:
 
 # -----------------------------------------------------------
 # main game loop
-# displays the board and waits for exactly one command
+# displays the board and processes the first character of the input
 # -----------------------------------------------------------
 game:
     jal display_state
@@ -244,9 +239,14 @@ prompt_user:
 
     jal get_input
 
-    bnez a2, handle_invalid_move
-    andi a0, a0, 223
+    # lowercase_input - 32 (convert lowercase to uppercase)
+    li t0, 97
+    blt a0, t0, process_move
+    li t0, 122
+    bgt a0, t0, process_move
+    addi a0, a0, -32
 
+process_move:
     li t0, 87
     beq a0, t0, go_up
     li t0, 68
@@ -285,7 +285,7 @@ valid_input:
     lbu t1, 0(t0)
     xor t2, t1, s0
     li t3, 2
-    beq t2, t3, reverse_snake
+    beq t2, t3, handle_invalid_reversing
 
     la t0, snake_positions
     lbu s1, 0(t0)
@@ -395,34 +395,6 @@ snake_growth:
 
     jal spawn_apple
     j game
-
-# -----------------------------------------------------------
-# opposite direction reverses the head-to-tail order
-# no displacement, growth, or score change occurs on this turn
-# -----------------------------------------------------------
-reverse_snake:
-    la t0, snake_positions
-    la t1, snake_length
-    lbu t1, 0(t1)
-    addi t1, t1, -1
-    add t1, t0, t1
-
-    reverse_loop:
-        bgeu t0, t1, reverse_done
-
-        lbu t2, 0(t0)
-        lbu t3, 0(t1)
-        sb t3, 0(t0)
-        sb t2, 0(t1)
-
-        addi t0, t0, 1
-        addi t1, t1, -1
-        j reverse_loop
-
-    reverse_done:
-        la t0, direction
-        sb s0, 0(t0)
-        j game
 
 # -----------------------------------------------------------
 # spawns food from the original eight deterministic locations
@@ -550,10 +522,9 @@ display_state:
 
 # -----------------------------------------------------------
 # reads console input using syscall 63
-# clears old input and ignores whitespace-only reads
-# a0 = first nonblank character
-# a1 = address of the first nonblank character
-# a2 = 1 if there is another nonblank character on the line
+# clears old input and skips leftover line terminators
+# a0 = first input character
+# a1 = address of the first input character
 # -----------------------------------------------------------
 get_input:
     read_input:
@@ -581,28 +552,21 @@ get_input:
     skip_blank_input:
         bgeu a1, t0, read_input
         lbu t1, 0(a1)
-        li t2, 33
-        bge t1, t2, input_found
+
+        # skip stale null bytes and line terminators
+        beqz t1, skip_input_byte
+        li t2, 10
+        beq t1, t2, skip_input_byte
+        li t2, 13
+        beq t1, t2, skip_input_byte
+
+        # only the first character is used for menu and moves
+        mv a0, t1
+        ret
+
+    skip_input_byte:
         addi a1, a1, 1
         j skip_blank_input
-
-    input_found:
-        mv a0, t1
-        li a2, 0
-        addi t3, a1, 1
-
-    check_extra_input:
-        bgeu t3, t0, get_input_done
-        lbu t4, 0(t3)
-        bge t4, t2, extra_input_found
-        addi t3, t3, 1
-        j check_extra_input
-
-    extra_input_found:
-        li a2, 1
-
-    get_input_done:
-        ret
 
 # -----------------------------------------------------------
 # extracts the next coordinate digit
@@ -740,6 +704,12 @@ handle_invalid_state:
 
 handle_invalid_move:
     la a0, invalid_move
+    li a7, 4
+    ecall
+    j prompt_user
+
+handle_invalid_reversing:
+    la a0, invalid_reversing
     li a7, 4
     ecall
     j prompt_user
