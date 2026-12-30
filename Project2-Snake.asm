@@ -4,10 +4,7 @@
 # Group Members:
 # Paul Deo Carpenteros
 # Jesse David Francisco
-#
-# Original Project 1 game rules with RIPES LED display
-# Add LED Matrix 0 and set its width and height to 8.
-# Head = yellow, body = green, food = red, empty = off.
+
 
 .data
 
@@ -171,13 +168,22 @@ second:
 
     jal get_input
 
-    li t0, 85
-    beq a0, t0, initial_up
-    li t0, 82
-    beq a0, t0, initial_right
-    li t0, 68
-    beq a0, t0, initial_down
-    j initial_left
+    li t0, 97
+    blt a0, t0, check_initial_direction
+    li t0, 122
+    bgt a0, t0, check_initial_direction
+    addi a0, a0, -32
+
+    check_initial_direction:
+        li t0, 85
+        beq a0, t0, initial_up
+        li t0, 82
+        beq a0, t0, initial_right
+        li t0, 68
+        beq a0, t0, initial_down
+        li t0, 76
+        beq a0, t0, initial_left
+        j handle_invalid_state
 
     initial_up:
         li t1, 0
